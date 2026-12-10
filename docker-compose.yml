@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:21304:8080"
+    volumes:
+      - router-windows:/state
+volumes:
+  router-windows:
