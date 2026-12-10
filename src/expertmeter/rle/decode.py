@@ -1,4 +1,4 @@
-from .contracts import MAX_VARINT, RECORD, Reject, RunFrame, VERSION, Word
+from .contracts import MAX_FRAME_BYTES, MAX_VARINT, RECORD, Reject, RunFrame, VERSION, Word
 
 
 class Leb128:
@@ -35,6 +35,7 @@ class Reader:
         self.word = Leb128()
         self.mode = 'separator'
         self.rejected_from = None
+        self.frame_bytes = 0
 
     def read(self, chunk):
         for byte in chunk:
@@ -49,7 +50,13 @@ class Reader:
                     yield Reject(self.rejected_from, current, 'seek_marker')
                     self.rejected_from = None
                 self.begin = current
+                self.frame_bytes = 0
                 self.mode = 'version'
+                continue
+            self.frame_bytes += 1
+            if self.frame_bytes > MAX_FRAME_BYTES:
+                yield Reject(self.begin, self.position, 'frame_too_large')
+                self._reset()
                 continue
             try:
                 frame = self._advance(byte)
@@ -92,6 +99,7 @@ class Reader:
         self.begin = self.shard = self.first = self.run_count = self.run_length = None
         self.values.clear()
         self.word = Leb128()
+        self.frame_bytes = 0
 
     def finish(self):
         if self.begin is not None:

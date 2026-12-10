@@ -27,8 +27,17 @@ class TestBitmap(TestCase):
         self.assertEqual(found['values'], [None, None])
         self.assertEqual(found['present'], [True, False])
         self.assertEqual(found['mask'], [False, None])
+        self.assertEqual(found['state'], ['padding', 'gap'])
         self.assertEqual(self.overlap['overwrites'], 1)
+        self.assertEqual(self.overlap['ambiguous'], 1)
         self.assertEqual(self.overlap['holes'], [[4, 5]])
+        self.assertEqual(self.overlap['unresolved'], [[1, 2], [4, 5]])
+        conflict = self.overlap['slots'][1]
+        self.assertEqual(conflict['state'], 'ambiguous')
+        self.assertIsNone(conflict['expert'])
+        self.assertIsNone(conflict['mask'])
+        self.assertEqual([claim['proof'] for claim in conflict['claims']], [(0, 7), (7, 18)])
+        self.assertEqual({claim['symbol'] for claim in conflict['claims']}, {1, 2})
 
     def test_proof_locates_expert_after_mask_filtering(self):
         overview = runs_for_expert(self.full, 1)
@@ -43,17 +52,20 @@ class TestBitmap(TestCase):
     def test_compare_reports_semantics_without_physical_source_noise(self):
         delta = compare_tensor(self.full, self.overlap)
         self.assertEqual([item['token'] for item in delta['changed_slots']], [1, 2, 3, 4])
-        self.assertEqual(delta['changed_slots'][-1], {'token': 4, 'old': [False, None], 'new': None})
+        first, *_, last = delta['changed_slots']
+        self.assertEqual(first, {'token': 1, 'old': [True, 0], 'new': [None, None]})
+        self.assertEqual(last, {'token': 4, 'old': [False, None], 'new': None})
         self.assertEqual(compare_tensor(self.full, self.full)['changed_slots'], [])
         with self.assertRaisesRegex(ValueError, 'different window'):
             compare_tensor(self.full, {'tokens': 2})
 
     def test_density_counts_short_tail_and_gaps(self):
         rows = density(self.overlap, 2)
-        self.assertEqual(rows[0], {'start': 0, 'stop': 2, 'valid': 2, 'holes': 0, 'pad': 0})
-        self.assertEqual(rows[1], {'start': 2, 'stop': 4, 'valid': 1, 'holes': 0, 'pad': 1})
-        self.assertEqual(rows[2], {'start': 4, 'stop': 5, 'valid': 0, 'holes': 1, 'pad': 0})
+        self.assertEqual(rows[0], {'start': 0, 'stop': 2, 'valid': 1, 'holes': 0, 'pad': 0, 'ambiguous': 1})
+        self.assertEqual(rows[1], {'start': 2, 'stop': 4, 'valid': 1, 'holes': 0, 'pad': 1, 'ambiguous': 0})
+        self.assertEqual(rows[2], {'start': 4, 'stop': 5, 'valid': 0, 'holes': 1, 'pad': 0, 'ambiguous': 0})
         self.assertEqual(summarize(self.overlap)['missing'], 1)
+        self.assertEqual(summarize(self.overlap)['ambiguous'], 1)
 
     def test_bitmap_audits_detect_counter_error(self):
         self.assertEqual(validate_bitmap(self.full)['valid'], 4)

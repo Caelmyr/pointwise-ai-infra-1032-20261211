@@ -24,7 +24,8 @@ def read(chunks, window):
         errors.append({'range': [frame.begin, frame.stop], 'reason': reason})
     health = {'duplicated_frames': space.duplicates, 'rejected_frames': dict(rejected),
               'shard_sizes': [[key, length] for key, length in sorted(space.shard_sizes().items())],
-              'error_sample': list(errors), 'mismatches': space.mismatches}
+              'error_sample': list(errors), 'mismatches': space.mismatches,
+              'conflicting_frames': len(space.mismatches)}
     return space.by_shard(), health
 
 

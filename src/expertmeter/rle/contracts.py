@@ -4,6 +4,11 @@ VERSION = 1
 NEWLINE = 10
 RECORD = 31
 MAX_VARINT = 2**31 - 1
+# Bound on the half-frame bytes a reader retains while waiting for the rest of
+# a record. A complete legal frame (at most 4096 runs of bounded varints) stays
+# well under this; an unterminated stream is rejected at the cap instead of
+# growing without limit.
+MAX_FRAME_BYTES = 32768
 
 
 @dataclass(frozen=True)

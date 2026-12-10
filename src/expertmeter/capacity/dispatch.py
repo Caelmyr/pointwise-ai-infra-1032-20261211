@@ -14,7 +14,8 @@ class Counters:
         if token <= self.cursor:
             raise ValueError('route tensor token order is not strictly increasing')
         self.cursor = token
-        if not datum['mask']:
+        # Padding and ambiguous slots are never dispatched as routes.
+        if datum.get('state') != 'valid':
             return None
         expert = datum['expert']
         if type(expert) is not int or not 0 <= expert < self.budget.experts:

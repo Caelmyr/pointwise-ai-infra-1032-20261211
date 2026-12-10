@@ -48,7 +48,7 @@ class TestRepository(TestCase):
         self.assertEqual(self.repo.coverage('cap', old['revision'])['missing'], 0)
         self.assertEqual(self.repo.coverage('cap')['missing'], 1)
         diff = self.repo.compare('cap', old['revision'], new['revision'])
-        self.assertEqual(diff['changed_slots'][0], {'token': 1, 'old': [True, 0], 'new': [True, 1]})
+        self.assertEqual(diff['changed_slots'][0], {'token': 1, 'old': [True, 0], 'new': [None, None]})
         self.assertIsNone(self.repo.locate('cap', 4, 5)['mask'][0])
 
     def test_checksum_verification_reports_corrupted_history_only(self):
@@ -73,13 +73,17 @@ class TestRepository(TestCase):
         self.assertEqual(self.repo.catalog()['captures'][1]['revisions'], 2)
         histories = self.repo.revisions_for_expert('b', 1)['measurements']
         self.assertEqual(histories, [{'revision': m['revision'], 'count': 1, 'tokens': [2]},
-                                     {'revision': latest['revision'], 'count': 1, 'tokens': [1]}])
+                                     {'revision': latest['revision'], 'count': 0, 'tokens': []}])
+        overlap = self.repo.get('b')['report']['tensor']
+        self.assertEqual(overlap['slots'][1]['state'], 'ambiguous')
+        self.assertEqual(overlap['unresolved'], [[1, 2], [4, 5]])
 
     def test_density_reconstructs_capture_window(self):
         saved = self.store()
         queried = self.repo.density('cap', 3)
         self.assertEqual(queried['revision'], saved['revision'])
-        self.assertEqual(queried['buckets'][-1], {'start': 3, 'stop': 5, 'valid': 1, 'holes': 0, 'pad': 1})
+        self.assertEqual(queried['buckets'][-1],
+                         {'start': 3, 'stop': 5, 'valid': 1, 'holes': 0, 'pad': 1, 'ambiguous': 0})
         proof = self.repo.evidence('cap', 1, 5)
         self.assertEqual(proof['revision'], saved['revision'])
         self.assertEqual(proof['valid'], 3)

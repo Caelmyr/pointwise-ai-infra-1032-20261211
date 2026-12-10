@@ -17,14 +17,38 @@ class TestFragments(TestCase):
         self.assertEqual(source[0].evidence, (0, len(rows[0])))
         self.assertEqual(count_sources(source), {'frames': 2, 'represented_bytes': len(b''.join(rows))})
 
-    def test_conflicting_duplicate_reports_both_positions(self):
+    def test_conflicting_overlap_marks_slots_ambiguous_with_both_ranges(self):
         one = packet(1, 0, [(2, 1)])
         other = packet(1, 0, [(2, 2)])
         decoded, report = read([one, other], Window(2, 2))
-        self.assertEqual(report['rejected_frames'], {'conflicting_replay': 1})
-        self.assertEqual(report['mismatches'][0]['range'], [len(one), len(one + other)])
-        self.assertEqual(decoded[0].symbol, 1)
-        self.assertEqual(decoded[0].evidence, (0, len(one)))
+        self.assertEqual(report['rejected_frames'], {})
+        self.assertEqual(report['mismatches'][0]['ranges'], [[0, len(one)], [len(one), len(one + other)]])
+        self.assertEqual(len(decoded), 2)
+        symbols = sorted((lane.low, lane.symbol) for lane in decoded)
+        self.assertEqual(symbols, [(0, 1), (0, 2)])
+        from expertmeter.bitmap.service import arrange
+        tensor = arrange(decoded, 2)
+        self.assertEqual(tensor['ambiguous'], 2)
+        self.assertEqual(tensor['valid'], 0)
+        for slot in tensor['slots']:
+            self.assertEqual(slot['state'], 'ambiguous')
+            self.assertEqual([claim['proof'] for claim in slot['claims']],
+                             [(0, len(one)), (len(one), len(one + other))])
+            self.assertIsNone(slot['expert'])
+
+    def test_distinct_extent_overlap_is_ambiguous_only_on_shared_slots(self):
+        left = packet(0, 0, [(3, 1)])
+        right = packet(1, 1, [(2, 2)])
+        decoded, report = read([left, right], Window(4, 2))
+        self.assertEqual(report['rejected_frames'], {})
+        from expertmeter.bitmap.service import arrange
+        tensor = arrange(decoded, 4)
+        states = ['gap' if slot is None else slot['state'] for slot in tensor['slots']]
+        self.assertEqual(states, ['valid', 'ambiguous', 'ambiguous', 'gap'])
+        self.assertEqual(tensor['holes'], [[3, 4]])
+        self.assertEqual(tensor['unresolved'], [[1, 4]])
+        self.assertEqual(tensor['slots'][0]['expert'], 0)
+        self.assertEqual(tensor['slots'][1]['claims'][0]['shard'], 0)
 
     def test_missing_topology_and_bad_extents_are_independent(self):
         shape = Window(5, 2)
